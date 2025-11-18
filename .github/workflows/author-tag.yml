@@ -1,0 +1,41 @@
+name: author-tag.yml
+on:
+  pull_request:
+jobs:
+  check-author-tag:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check author tag
+        run: |
+          # Scan only Python files changed in the PR
+          FILES=$(git diff --name-only origin/${{ github.base_ref }} HEAD | grep '\.py$' || true)
+
+          if [ -z "$FILES" ]; then
+            echo "No Python files changed."
+            exit 0
+          fi
+
+          FAILED=0
+          for f in $FILES; do
+            # check if every function definition is preceded by a comment containing @author
+            if ! awk '
+                /^def / {
+                    if (prev !~ /@author/) {
+                        print "Missing @author before method:", $0;
+                        exit 1;
+                    }
+                }
+                { prev=$0 }
+            ' "$f"; then
+              FAILED=1
+            fi
+          done
+
+          if [ $FAILED -eq 1 ]; then
+            echo "Author tag check failed."
+            exit 1
+          fi
+
+          echo "All @author tags OK."
